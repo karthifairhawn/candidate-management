@@ -1,0 +1,18 @@
+# Maven / Java
+backend/target/
+*.jar
+*.war
+*.class
+
+# Node / Vue
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & IDE
+.env
+.env.local
+.idea/
+*.iml
+.vscode/
+.DS_Store
