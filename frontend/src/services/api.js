@@ -1,5 +1,5 @@
 const TOKEN_KEY = 'cm_auth_token'
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/+$/, '')
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1').replace(/\/+$/, '')
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)

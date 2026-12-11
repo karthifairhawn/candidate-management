@@ -29,6 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -36,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -176,6 +180,8 @@ public class CandidateServiceImpl implements CandidateService {
                 .toList();
     }
 
+    private static final Path UPLOAD_ROOT = Paths.get("uploads", "candidates").toAbsolutePath().normalize();
+
     @Override
     @Transactional
     public CandidateAttachmentResponse uploadAttachment(
@@ -195,6 +201,17 @@ public class CandidateServiceImpl implements CandidateService {
                 ? "application/octet-stream"
                 : file.getContentType();
 
+        String storedFileName = UUID.randomUUID() + "_" + safeName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        Path candidateDir = UPLOAD_ROOT.resolve(String.valueOf(candidateId));
+        Path targetPath = candidateDir.resolve(storedFileName);
+
+        try {
+            Files.createDirectories(candidateDir);
+            file.transferTo(targetPath);
+        } catch (IOException ex) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to store uploaded file");
+        }
+
         CandidateAttachment attachment = new CandidateAttachment();
         attachment.setCandidate(candidate);
         attachment.setCategory(normalizedCategory);
@@ -203,12 +220,8 @@ public class CandidateServiceImpl implements CandidateService {
         attachment.setFileSize(file.getSize());
         attachment.setUploadedById(principal.userId());
         attachment.setUploadedByName(resolveUserDisplayName(principal));
-
-        try {
-            attachment.setData(file.getBytes());
-        } catch (IOException ex) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read uploaded file");
-        }
+        attachment.setStoragePath(targetPath.toString());
+        attachment.setData(new byte[0]);
 
         return CandidateAttachmentResponse.from(attachmentDao.save(attachment));
     }
@@ -219,8 +232,20 @@ public class CandidateServiceImpl implements CandidateService {
         getOwnedCandidate(principal.organisationId(), candidateId);
         CandidateAttachment attachment = attachmentDao.findByIdAndCandidateId(attachmentId, candidateId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Attachment not found"));
-        // Force load lazy LOB inside transaction
-        attachment.getData();
+
+        if (attachment.getStoragePath() != null && !attachment.getStoragePath().isBlank()) {
+            Path path = Paths.get(attachment.getStoragePath());
+            if (!Files.exists(path)) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "Attachment file not found on disk");
+            }
+            try {
+                attachment.setData(Files.readAllBytes(path));
+            } catch (IOException ex) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read attachment file");
+            }
+        } else {
+            attachment.getData();
+        }
         return attachment;
     }
 
@@ -230,6 +255,12 @@ public class CandidateServiceImpl implements CandidateService {
         getOwnedCandidate(principal.organisationId(), candidateId);
         CandidateAttachment attachment = attachmentDao.findByIdAndCandidateId(attachmentId, candidateId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Attachment not found"));
+        if (attachment.getStoragePath() != null && !attachment.getStoragePath().isBlank()) {
+            try {
+                Files.deleteIfExists(Paths.get(attachment.getStoragePath()));
+            } catch (IOException ignored) {
+            }
+        }
         attachmentDao.delete(attachment);
     }
 

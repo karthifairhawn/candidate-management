@@ -197,7 +197,7 @@ onMounted(fetchOverview)
               </div>
               <div class="bar-track">
                 <div
-                  class="bar-fill"
+                  class="bar-fill stage-muted-fill"
                   :style="{
                     width: `${stage.count ? Math.max(4, (stage.count / maxStageCount) * 100) : 0}%`,
                     backgroundColor: stage.color,
@@ -263,7 +263,6 @@ onMounted(fetchOverview)
           <div class="panel-head">
             <div>
               <h3>Recent Candidates</h3>
-              <p class="muted">Latest profiles added to your pipeline</p>
             </div>
             <button type="button" class="text-link" @click="emit('navigate-home', 'candidates')">
               View all →
@@ -305,7 +304,6 @@ onMounted(fetchOverview)
           <div class="panel-head">
             <div>
               <h3>Recent Recruiter Activity</h3>
-              <p class="muted">Latest screening &amp; interview activity</p>
             </div>
           </div>
 
@@ -412,31 +410,19 @@ onMounted(fetchOverview)
   font-weight: 700;
 }
 
-.pill-indigo {
-  background: #eef2ff;
-  color: #4338ca;
-}
-
-.pill-sky {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
-.pill-emerald {
-  background: #dcfce7;
-  color: #15803d;
-}
-
+.pill-indigo,
+.pill-sky,
+.pill-emerald,
 .pill-slate {
   background: var(--slate-100);
-  color: var(--slate-700);
+  color: var(--slate-600);
 }
 
 .kpi-value {
   font-size: 1.85rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.03em;
-  color: var(--slate-900);
+  color: var(--slate-800);
   line-height: 1.1;
 }
 
@@ -446,7 +432,7 @@ onMounted(fetchOverview)
 }
 
 .mini-progress {
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
   background: var(--slate-100);
   overflow: hidden;
@@ -456,7 +442,7 @@ onMounted(fetchOverview)
 .mini-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--brand-600);
+  background: #64748b;
   transition: width 0.25s ease;
 }
 
@@ -529,32 +515,33 @@ onMounted(fetchOverview)
 }
 
 .stage-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   flex-shrink: 0;
+  opacity: 0.7;
 }
 
 .stage-bar-name {
   font-weight: 600;
-  color: var(--slate-800);
+  color: var(--slate-700);
 }
 
 .stage-bar-count {
   margin-left: auto;
-  font-weight: 700;
-  color: var(--slate-700);
+  font-weight: 600;
+  color: var(--slate-600);
 }
 
 .bar-track {
-  height: 9px;
+  height: 7px;
   border-radius: 999px;
   background: var(--slate-100);
   overflow: hidden;
 }
 
 .bar-track.slim {
-  height: 6px;
+  height: 5px;
 }
 
 .bar-fill {
@@ -563,8 +550,12 @@ onMounted(fetchOverview)
   transition: width 0.25s ease;
 }
 
+.stage-muted-fill {
+  opacity: 0.55;
+}
+
 .bar-fill.indigo {
-  background: var(--brand-600);
+  background: #94a3b8;
 }
 
 .workload-list {
@@ -583,8 +574,8 @@ onMounted(fetchOverview)
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  background: var(--brand-50);
-  color: var(--brand-700);
+  background: var(--slate-100);
+  color: var(--slate-600);
   font-size: 0.74rem;
   font-weight: 700;
   display: grid;
@@ -645,7 +636,7 @@ onMounted(fetchOverview)
 }
 
 .skill-tag strong {
-  color: var(--brand-700);
+  color: var(--slate-500);
   font-size: 0.74rem;
 }
 
@@ -680,8 +671,8 @@ onMounted(fetchOverview)
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  background: var(--brand-600);
-  color: #ffffff;
+  background: var(--slate-100);
+  color: var(--slate-700);
   font-size: 0.78rem;
   font-weight: 700;
   display: grid;
@@ -706,10 +697,10 @@ onMounted(fetchOverview)
 .resume-tag {
   padding: 0.08rem 0.4rem;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--slate-100);
+  color: var(--slate-600);
   font-size: 0.66rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .cand-sub {
@@ -776,7 +767,7 @@ onMounted(fetchOverview)
 
 .activity-cand {
   font-weight: 600;
-  color: var(--brand-700);
+  color: var(--slate-800);
 }
 
 .activity-top .time-text {

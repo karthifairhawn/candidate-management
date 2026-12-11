@@ -8,6 +8,7 @@ import com.hiring.candidate.features.organisation.entity.Organisation;
 import com.hiring.candidate.features.organisation.service.contracts.OrganisationService;
 import com.hiring.candidate.features.users.dao.UserDao;
 import com.hiring.candidate.features.users.dto.AuthResponse;
+import com.hiring.candidate.features.users.dto.ChangePasswordRequest;
 import com.hiring.candidate.features.users.dto.CreateUserRequest;
 import com.hiring.candidate.features.users.dto.LoginRequest;
 import com.hiring.candidate.features.users.dto.SetPasswordRequest;
@@ -122,6 +123,24 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = userDao.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.oldPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+        }
+
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "New password must be different from the current password");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userDao.save(user);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<UserResponse> listByOrganisation(Long organisationId) {
         return userDao.findByOrganisationId(organisationId).stream()
@@ -143,7 +162,7 @@ public class UserServiceImpl implements UserService {
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
         user.setEmail(normalizedEmail);
-        user.setPasswordHash(null);
+        user.setPasswordHash("");
         user.setRole(request.role() != null ? request.role() : Role.MEMBER);
         user.setOrganisation(organisation);
 

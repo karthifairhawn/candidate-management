@@ -1,6 +1,7 @@
 package com.hiring.candidate.features.users.service.contracts;
 
 import com.hiring.candidate.features.users.dto.AuthResponse;
+import com.hiring.candidate.features.users.dto.ChangePasswordRequest;
 import com.hiring.candidate.features.users.dto.CreateUserRequest;
 import com.hiring.candidate.features.users.dto.LoginRequest;
 import com.hiring.candidate.features.users.dto.SetPasswordRequest;
@@ -21,6 +22,8 @@ public interface UserService {
     UserResponse getById(Long userId);
 
     UserResponse updateProfile(Long userId, UpdateProfileRequest request);
+
+    void changePassword(Long userId, ChangePasswordRequest request);
 
     List<UserResponse> listByOrganisation(Long organisationId);
 

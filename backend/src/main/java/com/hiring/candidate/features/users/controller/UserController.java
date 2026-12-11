@@ -1,6 +1,7 @@
 package com.hiring.candidate.features.users.controller;
 
 import com.hiring.candidate.components.security.UserPrincipal;
+import com.hiring.candidate.features.users.dto.ChangePasswordRequest;
 import com.hiring.candidate.features.users.dto.CreateUserRequest;
 import com.hiring.candidate.features.users.dto.UpdateProfileRequest;
 import com.hiring.candidate.features.users.dto.UserResponse;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/users")
+@RequestMapping("/api/v1/users")
 public class UserController {
 
     private final UserService userService;
@@ -39,6 +40,14 @@ public class UserController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody UpdateProfileRequest request) {
         return userService.updateProfile(principal.userId(), request);
+    }
+
+    @PutMapping("/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        userService.changePassword(principal.userId(), request);
     }
 
     @GetMapping

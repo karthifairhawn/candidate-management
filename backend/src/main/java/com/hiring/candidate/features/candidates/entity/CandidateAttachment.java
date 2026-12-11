@@ -42,7 +42,10 @@ public class CandidateAttachment {
     @Lob
     @Basic(fetch = FetchType.LAZY)
     @Column(nullable = false, columnDefinition = "LONGBLOB")
-    private byte[] data;
+    private byte[] data = new byte[0];
+
+    @Column(length = 500)
+    private String storagePath;
 
     @Column(nullable = false)
     private Long uploadedById;
@@ -108,6 +111,14 @@ public class CandidateAttachment {
 
     public void setData(byte[] data) {
         this.data = data;
+    }
+
+    public String getStoragePath() {
+        return storagePath;
+    }
+
+    public void setStoragePath(String storagePath) {
+        this.storagePath = storagePath;
     }
 
     public Long getUploadedById() {

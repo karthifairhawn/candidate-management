@@ -102,6 +102,29 @@ const profileForm = reactive({
 const savingProfile = ref(false)
 const profileFeedback = ref({ type: '', text: '' })
 
+const passwordForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+const savingPassword = ref(false)
+const passwordFeedback = ref({ type: '', text: '' })
+const showPasswordModal = ref(false)
+const showProfileMenu = ref(false)
+
+function openPasswordModal() {
+  passwordForm.oldPassword = ''
+  passwordForm.newPassword = ''
+  passwordForm.confirmPassword = ''
+  passwordFeedback.value = { type: '', text: '' }
+  showPasswordModal.value = true
+}
+
+function closePasswordModal() {
+  showPasswordModal.value = false
+  passwordFeedback.value = { type: '', text: '' }
+}
+
 async function fetchTeam() {
   loadingTeam.value = true
   teamError.value = ''
@@ -183,6 +206,43 @@ async function handleSaveProfile() {
     profileFeedback.value = { type: 'error', text: err.message || 'Failed to update profile.' }
   } finally {
     savingProfile.value = false
+  }
+}
+
+async function handleChangePassword() {
+  passwordFeedback.value = { type: '', text: '' }
+
+  if (!passwordForm.oldPassword) {
+    passwordFeedback.value = { type: 'error', text: 'Please enter your current password.' }
+    return
+  }
+  if (passwordForm.newPassword.length < 8) {
+    passwordFeedback.value = { type: 'error', text: 'New password must be at least 8 characters.' }
+    return
+  }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    passwordFeedback.value = { type: 'error', text: 'New password and confirmation do not match.' }
+    return
+  }
+
+  savingPassword.value = true
+  try {
+    await apiRequest('/users/me/password', {
+      method: 'PUT',
+      body: JSON.stringify({
+        oldPassword: passwordForm.oldPassword,
+        newPassword: passwordForm.newPassword,
+      }),
+    })
+    passwordForm.oldPassword = ''
+    passwordForm.newPassword = ''
+    passwordForm.confirmPassword = ''
+    showPasswordModal.value = false
+    profileFeedback.value = { type: 'success', text: 'Password updated successfully.' }
+  } catch (err) {
+    passwordFeedback.value = { type: 'error', text: err.message || 'Failed to update password.' }
+  } finally {
+    savingPassword.value = false
   }
 }
 
@@ -342,6 +402,7 @@ function openSettings(tab = 'users') {
 
 function openProfile() {
   showFilters.value = false
+  showProfileMenu.value = false
   profileForm.firstName = state.user?.firstName || ''
   profileForm.lastName = state.user?.lastName || ''
   profileFeedback.value = { type: '', text: '' }
@@ -457,16 +518,40 @@ onMounted(() => {
           </svg>
         </button>
 
-        <button
-          type="button"
-          class="profile-btn"
-          :class="{ active: activeView === 'profile' }"
-          title="My Profile"
-          aria-label="My Profile"
-          @click="openProfile"
-        >
-          <span class="avatar avatar-sm">{{ userInitials }}</span>
-        </button>
+        <div class="profile-menu-wrap">
+          <button
+            type="button"
+            class="profile-btn"
+            :class="{ active: activeView === 'profile' || showProfileMenu }"
+            title="Account"
+            aria-label="Account menu"
+            @click="showProfileMenu = !showProfileMenu"
+          >
+            <span class="avatar avatar-sm">{{ userInitials }}</span>
+          </button>
+
+          <div
+            v-if="showProfileMenu"
+            class="profile-dropdown-backdrop"
+            @click="showProfileMenu = false"
+          />
+          <div v-if="showProfileMenu" class="profile-dropdown">
+            <div class="profile-dropdown-head">
+              <strong>{{ state.user.firstName }} {{ state.user.lastName }}</strong>
+              <span>{{ state.user.email }}</span>
+            </div>
+            <button type="button" class="profile-dropdown-item" @click="openProfile">
+              My Profile
+            </button>
+            <button
+              type="button"
+              class="profile-dropdown-item danger"
+              @click="showProfileMenu = false; logout()"
+            >
+              Logout
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -993,55 +1078,164 @@ onMounted(() => {
       <main v-else-if="activeView === 'profile'" class="main-canvas profile-canvas">
         <div class="canvas-header">
           <div>
-            <h1>My Profile</h1>
-            <p class="muted">Manage your personal account details.</p>
+            <button type="button" class="back-link-btn" @click="openHome('overview')">
+              ← Back to Workspace
+            </button>
+            <h1>Account &amp; Profile</h1>
+            <p class="muted">Manage your personal information and account security.</p>
           </div>
-          <button type="button" class="btn btn-secondary" @click="logout">Sign Out</button>
         </div>
 
-        <section class="panel">
-          <div class="profile-summary">
-            <div class="avatar avatar-lg">{{ userInitials }}</div>
-            <div>
-              <h3>{{ state.user.firstName }} {{ state.user.lastName }}</h3>
-              <p class="muted">{{ state.user.email }} · {{ state.organisation.name }}</p>
-            </div>
-            <span class="badge badge-brand" style="margin-left: auto">{{ state.user.role }}</span>
-          </div>
+        <div class="profile-layout">
+          <!-- Left Identity Card -->
+          <aside class="panel profile-identity-card">
+            <div class="profile-avatar-xl">{{ userInitials }}</div>
+            <h2 class="profile-identity-name">{{ state.user.firstName }} {{ state.user.lastName }}</h2>
+            <p class="profile-identity-email">{{ state.user.email }}</p>
+            <span class="badge badge-brand">{{ state.user.role }}</span>
 
-          <div
-            v-if="profileFeedback.text"
-            class="alert"
-            :class="profileFeedback.type === 'success' ? 'alert-success' : 'alert-error'"
-            style="margin-bottom: 1rem"
-          >
-            {{ profileFeedback.text }}
-          </div>
-
-          <form class="settings-form" @submit.prevent="handleSaveProfile">
-            <div class="form-grid-2">
-              <div class="field">
-                <label for="profile-first">First Name <span class="req">*</span></label>
-                <input id="profile-first" v-model="profileForm.firstName" class="input" type="text" required />
+            <div class="profile-meta-list">
+              <div class="profile-meta-row">
+                <span class="meta-label">Organisation</span>
+                <strong>{{ state.organisation.name }}</strong>
               </div>
-              <div class="field">
-                <label for="profile-last">Last Name <span class="req">*</span></label>
-                <input id="profile-last" v-model="profileForm.lastName" class="input" type="text" required />
+              <div v-if="state.organisation.industry" class="profile-meta-row">
+                <span class="meta-label">Industry</span>
+                <strong>{{ state.organisation.industry }}</strong>
               </div>
             </div>
+          </aside>
 
-            <div class="field">
-              <label>Work Email</label>
-              <input :value="state.user.email" class="input" type="email" disabled />
-            </div>
+          <!-- Right Settings Column -->
+          <div class="profile-forms-col">
+            <section class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Personal Information</h3>
+                  <p>Update how your name appears to your recruiting team.</p>
+                </div>
+              </div>
 
-            <div>
-              <button type="submit" class="btn btn-primary" :disabled="savingProfile">
-                {{ savingProfile ? 'Saving...' : 'Update Profile' }}
+              <div
+                v-if="profileFeedback.text"
+                class="alert"
+                :class="profileFeedback.type === 'success' ? 'alert-success' : 'alert-error'"
+                style="margin-bottom: 1rem"
+              >
+                {{ profileFeedback.text }}
+              </div>
+
+              <form class="settings-form" @submit.prevent="handleSaveProfile">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="profile-first">First Name <span class="req">*</span></label>
+                    <input id="profile-first" v-model="profileForm.firstName" class="input" type="text" required />
+                  </div>
+                  <div class="field">
+                    <label for="profile-last">Last Name <span class="req">*</span></label>
+                    <input id="profile-last" v-model="profileForm.lastName" class="input" type="text" required />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Work Email</label>
+                  <input :value="state.user.email" class="input" type="email" disabled />
+                  <small class="field-hint">Your work email is managed by your organisation and cannot be changed here.</small>
+                </div>
+
+                <div class="form-action-row">
+                  <button type="submit" class="btn btn-primary" :disabled="savingProfile">
+                    {{ savingProfile ? 'Saving...' : 'Save Changes' }}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section class="panel security-row-panel">
+              <div>
+                <h3 style="margin: 0; font-size: 0.96rem">Password &amp; Security</h3>
+                <p class="muted" style="margin: 0.2rem 0 0">Keep your account secure by updating your password periodically.</p>
+              </div>
+              <button type="button" class="btn btn-secondary" @click="openPasswordModal">
+                Update Password
+              </button>
+            </section>
+          </div>
+        </div>
+
+        <!-- Update Password Modal -->
+        <div v-if="showPasswordModal" class="modal-backdrop" @click.self="closePasswordModal">
+          <div class="modal-card">
+            <div class="modal-header">
+              <div>
+                <h3>Update Password</h3>
+                <p class="muted">Enter your current password to set a new one.</p>
+              </div>
+              <button type="button" class="modal-close" aria-label="Close" @click="closePasswordModal">
+                ✕
               </button>
             </div>
-          </form>
-        </section>
+
+            <div
+              v-if="passwordFeedback.text"
+              class="alert"
+              :class="passwordFeedback.type === 'success' ? 'alert-success' : 'alert-error'"
+              style="margin-bottom: 1rem"
+            >
+              {{ passwordFeedback.text }}
+            </div>
+
+            <form class="settings-form" @submit.prevent="handleChangePassword">
+              <div class="field">
+                <label for="old-password">Current Password <span class="req">*</span></label>
+                <input
+                  id="old-password"
+                  v-model="passwordForm.oldPassword"
+                  class="input"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Enter your current password"
+                  required
+                />
+              </div>
+
+              <div class="field">
+                <label for="new-password">New Password <span class="req">*</span></label>
+                <input
+                  id="new-password"
+                  v-model="passwordForm.newPassword"
+                  class="input"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="At least 8 characters"
+                  required
+                />
+              </div>
+
+              <div class="field">
+                <label for="confirm-new-password">Confirm New Password <span class="req">*</span></label>
+                <input
+                  id="confirm-new-password"
+                  v-model="passwordForm.confirmPassword"
+                  class="input"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="Re-enter new password"
+                  required
+                />
+              </div>
+
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" @click="closePasswordModal">
+                  Cancel
+                </button>
+                <button type="submit" class="btn btn-primary" :disabled="savingPassword">
+                  {{ savingPassword ? 'Updating...' : 'Update Password' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       </main>
     </div>
   </div>
@@ -1311,7 +1505,249 @@ onMounted(() => {
 }
 
 .profile-canvas {
-  max-width: 820px;
+  max-width: 1080px;
+}
+
+.back-link-btn {
+  background: transparent;
+  border: none;
+  color: var(--slate-500);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 0.35rem;
+  cursor: pointer;
+}
+
+.back-link-btn:hover {
+  color: var(--brand-600);
+}
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.profile-identity-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 1.75rem 1.35rem;
+}
+
+.profile-avatar-xl {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: var(--brand-600);
+  color: #ffffff;
+  font-size: 1.45rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-bottom: 0.85rem;
+}
+
+.profile-identity-name {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--slate-900);
+}
+
+.profile-identity-email {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.84rem;
+  color: var(--slate-500);
+  word-break: break-word;
+}
+
+.profile-meta-list {
+  width: 100%;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--slate-100);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  text-align: left;
+}
+
+.profile-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.83rem;
+}
+
+.meta-label {
+  color: var(--slate-500);
+}
+
+.profile-forms-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.field-hint {
+  font-size: 0.76rem;
+  color: var(--slate-500);
+}
+
+.form-action-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
+.security-row-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 80;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--slate-200);
+  padding: 1.4rem 1.5rem;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.2);
+}
+
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.modal-close {
+  background: transparent;
+  border: none;
+  color: var(--slate-400);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  border-radius: 6px;
+}
+
+.modal-close:hover {
+  background: var(--slate-100);
+  color: var(--slate-700);
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding-top: 0.35rem;
+}
+
+.profile-menu-wrap {
+  position: relative;
+}
+
+.profile-dropdown-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: 220px;
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  padding: 0.4rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.profile-dropdown-head {
+  padding: 0.5rem 0.65rem 0.6rem;
+  border-bottom: 1px solid var(--slate-100);
+  margin-bottom: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.profile-dropdown-head strong {
+  font-size: 0.85rem;
+  color: var(--slate-900);
+}
+
+.profile-dropdown-head span {
+  font-size: 0.74rem;
+  color: var(--slate-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-dropdown-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--slate-700);
+  cursor: pointer;
+}
+
+.profile-dropdown-item:hover {
+  background: var(--slate-100);
+  color: var(--slate-900);
+}
+
+.profile-dropdown-item.danger {
+  color: var(--rose-600);
+}
+
+.profile-dropdown-item.danger:hover {
+  background: #fef2f2;
+  color: var(--rose-700);
+}
+
+@media (max-width: 900px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 .canvas-header {

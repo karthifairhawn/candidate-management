@@ -839,9 +839,6 @@ onMounted(fetchCandidate)
                 </div>
               </article>
             </div>
-            <p v-else-if="!candidate.notes" class="muted" style="margin-top: 0.75rem">
-              No recruiter notes yet. Add your first note above.
-            </p>
           </section>
         </aside>
       </div>
