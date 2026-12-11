@@ -7,11 +7,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface CandidateDao extends JpaRepository<Candidate, Long>, JpaSpecificationExecutor<Candidate> {
 
     Optional<Candidate> findByIdAndOrganisationId(Long id, Long organisationId);
+
+    List<Candidate> findByOrganisationIdOrderByCreatedAtDesc(Long organisationId);
 
     @Query("""
             SELECT COUNT(c) > 0 FROM Candidate c

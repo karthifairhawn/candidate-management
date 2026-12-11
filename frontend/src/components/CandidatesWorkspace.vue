@@ -1,6 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { apiRequest } from '../services/api'
+
+const router = useRouter()
 
 const props = defineProps({
   searchQuery: { type: String, default: '' },
@@ -177,33 +180,11 @@ function openAddModal(initialStage = null) {
 }
 
 function openProfileModal(candidate, editImmediately = false) {
-  selectedCandidate.value = candidate
-  Object.assign(form, {
-    firstName: candidate.firstName || '',
-    lastName: candidate.lastName || '',
-    email: candidate.email || '',
-    secondaryEmail: candidate.secondaryEmail || '',
-    phone: candidate.phone || '',
-    secondaryPhone: candidate.secondaryPhone || '',
-    currentTitle: candidate.currentTitle || '',
-    location: candidate.location || '',
-    skills: candidate.skills || '',
-    experienceYears: candidate.experienceYears ?? '',
-    status: candidate.status || 'NEW',
-    notes: candidate.notes || '',
-    dateOfBirth: candidate.dateOfBirth || '',
-    gender: candidate.gender || '',
-    nationality: candidate.nationality || '',
-    linkedinUrl: candidate.linkedinUrl || '',
-    githubUrl: candidate.githubUrl || '',
-    portfolioUrl: candidate.portfolioUrl || '',
-    currentSalaryAmount: candidate.currentSalaryAmount ?? '',
-    currentSalaryCurrency: candidate.currentSalaryCurrency || 'USD',
+  router.push({
+    name: 'candidate-detail',
+    params: { id: candidate.id },
+    query: editImmediately ? { edit: '1' } : {},
   })
-  formError.value = ''
-  fieldErrors.value = {}
-  isEditingProfile.value = editImmediately
-  modalMode.value = 'profile'
 }
 
 function closeModal() {

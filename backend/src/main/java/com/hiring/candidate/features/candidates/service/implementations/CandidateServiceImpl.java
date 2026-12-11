@@ -2,36 +2,65 @@ package com.hiring.candidate.features.candidates.service.implementations;
 
 import com.hiring.candidate.components.common.ApiException;
 import com.hiring.candidate.components.security.UserPrincipal;
+import com.hiring.candidate.features.candidates.dao.CandidateAttachmentDao;
 import com.hiring.candidate.features.candidates.dao.CandidateDao;
+import com.hiring.candidate.features.candidates.dao.CandidateNoteDao;
 import com.hiring.candidate.features.candidates.dao.CandidateSpecifications;
+import com.hiring.candidate.features.candidates.dto.CandidateAttachmentResponse;
+import com.hiring.candidate.features.candidates.dto.CandidateNoteRequest;
+import com.hiring.candidate.features.candidates.dto.CandidateNoteResponse;
 import com.hiring.candidate.features.candidates.dto.CandidateRequest;
 import com.hiring.candidate.features.candidates.dto.CandidateResponse;
+import com.hiring.candidate.features.candidates.dto.CandidateStageResponse;
+import com.hiring.candidate.features.candidates.dto.OverviewResponse;
 import com.hiring.candidate.features.candidates.entity.Candidate;
+import com.hiring.candidate.features.candidates.entity.CandidateAttachment;
+import com.hiring.candidate.features.candidates.entity.CandidateNote;
 import com.hiring.candidate.features.candidates.service.contracts.CandidateService;
 import com.hiring.candidate.features.candidates.service.contracts.CandidateStageService;
 import com.hiring.candidate.features.organisation.entity.Organisation;
 import com.hiring.candidate.features.organisation.service.contracts.OrganisationService;
+import com.hiring.candidate.features.users.dao.UserDao;
+import com.hiring.candidate.features.users.entity.User;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class CandidateServiceImpl implements CandidateService {
 
     private final CandidateDao candidateDao;
+    private final CandidateNoteDao noteDao;
+    private final CandidateAttachmentDao attachmentDao;
     private final OrganisationService organisationService;
     private final CandidateStageService stageService;
+    private final UserDao userDao;
 
     public CandidateServiceImpl(
             CandidateDao candidateDao,
+            CandidateNoteDao noteDao,
+            CandidateAttachmentDao attachmentDao,
             OrganisationService organisationService,
-            CandidateStageService stageService) {
+            CandidateStageService stageService,
+            UserDao userDao) {
         this.candidateDao = candidateDao;
+        this.noteDao = noteDao;
+        this.attachmentDao = attachmentDao;
         this.organisationService = organisationService;
         this.stageService = stageService;
+        this.userDao = userDao;
     }
 
     @Override
@@ -97,7 +126,117 @@ public class CandidateServiceImpl implements CandidateService {
     @Transactional
     public void delete(UserPrincipal principal, Long id) {
         Candidate candidate = getOwnedCandidate(principal.organisationId(), id);
+        noteDao.deleteByCandidateId(candidate.getId());
+        attachmentDao.deleteByCandidateId(candidate.getId());
         candidateDao.delete(candidate);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CandidateNoteResponse> listNotes(UserPrincipal principal, Long candidateId) {
+        getOwnedCandidate(principal.organisationId(), candidateId);
+        return noteDao.findByCandidateIdOrderByCreatedAtDesc(candidateId)
+                .stream()
+                .map(CandidateNoteResponse::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public CandidateNoteResponse addNote(UserPrincipal principal, Long candidateId, CandidateNoteRequest request) {
+        Candidate candidate = getOwnedCandidate(principal.organisationId(), candidateId);
+        CandidateNote note = new CandidateNote();
+        note.setCandidate(candidate);
+        note.setAuthorId(principal.userId());
+        note.setAuthorName(resolveUserDisplayName(principal));
+        note.setContent(request.content().trim());
+        return CandidateNoteResponse.from(noteDao.save(note));
+    }
+
+    @Override
+    @Transactional
+    public void deleteNote(UserPrincipal principal, Long candidateId, Long noteId) {
+        getOwnedCandidate(principal.organisationId(), candidateId);
+        CandidateNote note = noteDao.findByIdAndCandidateId(noteId, candidateId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Note not found"));
+        boolean isAdmin = "ADMIN".equals(principal.role());
+        if (!isAdmin && !note.getAuthorId().equals(principal.userId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You can only delete your own notes");
+        }
+        noteDao.delete(note);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CandidateAttachmentResponse> listAttachments(UserPrincipal principal, Long candidateId) {
+        getOwnedCandidate(principal.organisationId(), candidateId);
+        return attachmentDao.findByCandidateIdOrderByUploadedAtDesc(candidateId)
+                .stream()
+                .map(CandidateAttachmentResponse::from)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public CandidateAttachmentResponse uploadAttachment(
+            UserPrincipal principal,
+            Long candidateId,
+            MultipartFile file,
+            String category) {
+        if (file == null || file.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Please select a file to upload");
+        }
+        Candidate candidate = getOwnedCandidate(principal.organisationId(), candidateId);
+        String normalizedCategory = "RESUME".equalsIgnoreCase(category) ? "RESUME" : "OTHER";
+
+        String originalName = file.getOriginalFilename();
+        String safeName = (originalName == null || originalName.isBlank()) ? "attachment" : originalName.trim();
+        String contentType = (file.getContentType() == null || file.getContentType().isBlank())
+                ? "application/octet-stream"
+                : file.getContentType();
+
+        CandidateAttachment attachment = new CandidateAttachment();
+        attachment.setCandidate(candidate);
+        attachment.setCategory(normalizedCategory);
+        attachment.setFileName(safeName);
+        attachment.setContentType(contentType);
+        attachment.setFileSize(file.getSize());
+        attachment.setUploadedById(principal.userId());
+        attachment.setUploadedByName(resolveUserDisplayName(principal));
+
+        try {
+            attachment.setData(file.getBytes());
+        } catch (IOException ex) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to read uploaded file");
+        }
+
+        return CandidateAttachmentResponse.from(attachmentDao.save(attachment));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CandidateAttachment getAttachmentForDownload(UserPrincipal principal, Long candidateId, Long attachmentId) {
+        getOwnedCandidate(principal.organisationId(), candidateId);
+        CandidateAttachment attachment = attachmentDao.findByIdAndCandidateId(attachmentId, candidateId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Attachment not found"));
+        // Force load lazy LOB inside transaction
+        attachment.getData();
+        return attachment;
+    }
+
+    @Override
+    @Transactional
+    public void deleteAttachment(UserPrincipal principal, Long candidateId, Long attachmentId) {
+        getOwnedCandidate(principal.organisationId(), candidateId);
+        CandidateAttachment attachment = attachmentDao.findByIdAndCandidateId(attachmentId, candidateId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Attachment not found"));
+        attachmentDao.delete(attachment);
+    }
+
+    private String resolveUserDisplayName(UserPrincipal principal) {
+        return userDao.findById(principal.userId())
+                .map(u -> (u.getFirstName() + " " + u.getLastName()).trim())
+                .orElse(principal.email());
     }
 
     private Candidate getOwnedCandidate(Long orgId, Long id) {
@@ -158,13 +297,11 @@ public class CandidateServiceImpl implements CandidateService {
         candidate.setGithubUrl(trimToNull(request.githubUrl()));
         candidate.setPortfolioUrl(trimToNull(request.portfolioUrl()));
 
-        // Compliance fields: admin-only
         if (isAdmin) {
             candidate.setDateOfBirth(request.dateOfBirth());
             candidate.setGender(trimToNull(request.gender()));
         }
 
-        // Current salary: owner recruiter and admin only
         if (isOwnerOrAdmin) {
             candidate.setCurrentSalaryAmount(request.currentSalaryAmount());
             String currency = trimToNull(request.currentSalaryCurrency());
@@ -177,6 +314,121 @@ public class CandidateServiceImpl implements CandidateService {
     private String normalizeEmail(String value) {
         String trimmed = trimToNull(value);
         return trimmed != null ? trimmed.toLowerCase() : null;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OverviewResponse getOverview(UserPrincipal principal) {
+        Long orgId = principal.organisationId();
+        List<Candidate> candidates = candidateDao.findByOrganisationIdOrderByCreatedAtDesc(orgId);
+        List<CandidateStageResponse> stages = stageService.listStages(orgId);
+        List<User> team = userDao.findByOrganisationId(orgId);
+        Set<Long> candidateIdsWithResume = attachmentDao.findCandidateIdsWithResumeByOrganisationId(orgId);
+        long totalNotes = noteDao.countByCandidateOrganisationId(orgId);
+        List<CandidateNote> recentNoteEntities = noteDao.findTop5ByCandidateOrganisationIdOrderByCreatedAtDesc(orgId);
+
+        Instant sevenDaysAgo = Instant.now().minus(7, ChronoUnit.DAYS);
+        long totalCandidates = candidates.size();
+        long addedThisWeek = candidates.stream()
+                .filter(c -> c.getCreatedAt() != null && c.getCreatedAt().isAfter(sevenDaysAgo))
+                .count();
+
+        Map<String, Long> countsByStage = candidates.stream()
+                .collect(Collectors.groupingBy(
+                        c -> c.getStatus() != null ? c.getStatus().toUpperCase() : "NEW",
+                        Collectors.counting()
+                ));
+
+        long hiredCount = countsByStage.getOrDefault("HIRED", 0L);
+        long rejectedCount = countsByStage.getOrDefault("REJECTED", 0L);
+        long activePipelineCount = Math.max(0L, totalCandidates - hiredCount - rejectedCount);
+
+        List<OverviewResponse.StageMetric> stageBreakdown = stages.stream()
+                .map(st -> new OverviewResponse.StageMetric(
+                        st.stageKey(),
+                        st.name(),
+                        st.color(),
+                        countsByStage.getOrDefault(st.stageKey().toUpperCase(), 0L)
+                ))
+                .toList();
+
+        // Top 8 skills across the organisation's candidates
+        Map<String, Long> skillCounts = new LinkedHashMap<>();
+        Map<String, String> skillDisplay = new LinkedHashMap<>();
+        for (Candidate c : candidates) {
+            if (c.getSkills() == null || c.getSkills().isBlank()) continue;
+            for (String raw : c.getSkills().split(",")) {
+                String trimmed = raw.trim();
+                if (trimmed.isEmpty()) continue;
+                String key = trimmed.toLowerCase();
+                skillDisplay.putIfAbsent(key, trimmed);
+                skillCounts.merge(key, 1L, Long::sum);
+            }
+        }
+        List<OverviewResponse.SkillMetric> topSkills = skillCounts.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder())
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .limit(8)
+                .map(e -> new OverviewResponse.SkillMetric(skillDisplay.get(e.getKey()), e.getValue()))
+                .toList();
+
+        // Latest 5 candidates
+        List<OverviewResponse.RecentCandidateItem> recentCandidates = candidates.stream()
+                .limit(5)
+                .map(c -> new OverviewResponse.RecentCandidateItem(
+                        c.getId(),
+                        c.getFirstName(),
+                        c.getLastName(),
+                        c.getCurrentTitle(),
+                        c.getLocation(),
+                        c.getStatus(),
+                        candidateIdsWithResume.contains(c.getId()),
+                        c.getCreatedAt()
+                ))
+                .toList();
+
+        // Latest 5 recruiter notes
+        List<OverviewResponse.RecentNoteItem> recentNotes = recentNoteEntities.stream()
+                .map(n -> new OverviewResponse.RecentNoteItem(
+                        n.getId(),
+                        n.getCandidate().getId(),
+                        n.getCandidate().getFirstName() + " " + n.getCandidate().getLastName(),
+                        n.getAuthorName(),
+                        n.getContent(),
+                        n.getCreatedAt()
+                ))
+                .toList();
+
+        // Candidates owned per recruiter
+        Map<Long, Long> countsByOwner = candidates.stream()
+                .filter(c -> c.getOwnerId() != null)
+                .collect(Collectors.groupingBy(Candidate::getOwnerId, Collectors.counting()));
+
+        List<OverviewResponse.RecruiterMetric> recruiterWorkload = team.stream()
+                .map(u -> new OverviewResponse.RecruiterMetric(
+                        u.getId(),
+                        u.getFirstName() + " " + u.getLastName(),
+                        u.getRole().name(),
+                        countsByOwner.getOrDefault(u.getId(), 0L)
+                ))
+                .sorted(Comparator.comparingLong(OverviewResponse.RecruiterMetric::candidateCount).reversed())
+                .toList();
+
+        return new OverviewResponse(
+                totalCandidates,
+                addedThisWeek,
+                activePipelineCount,
+                hiredCount,
+                rejectedCount,
+                candidateIdsWithResume.size(),
+                totalNotes,
+                team.size(),
+                stageBreakdown,
+                topSkills,
+                recentCandidates,
+                recentNotes,
+                recruiterWorkload
+        );
     }
 
     private String trimToNull(String value) {

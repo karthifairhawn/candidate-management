@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
 import { apiRequest } from '../services/api'
 import CandidatesWorkspace from './CandidatesWorkspace.vue'
+import CandidateDetailPage from './CandidateDetailPage.vue'
+import OverviewDashboard from './OverviewDashboard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -493,7 +495,7 @@ onMounted(() => {
             <button
               type="button"
               class="settings-nav-item"
-              :class="{ active: homeTab === 'candidates' }"
+              :class="{ active: homeTab === 'candidates' || homeTab === 'candidate-detail' }"
               @click="openHome('candidates')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
@@ -533,60 +535,16 @@ onMounted(() => {
           </nav>
         </aside>
 
-        <main class="settings-content" :class="{ 'full-width': homeTab === 'candidates' }">
+        <main class="settings-content" :class="{ 'full-width': homeTab === 'overview' || homeTab === 'candidates' || homeTab === 'candidate-detail' }">
           <!-- OVERVIEW -->
-          <template v-if="homeTab === 'overview'">
-            <div class="canvas-header">
-              <div>
-                <h1>Welcome back, {{ state.user.firstName }}</h1>
-                <p class="muted">{{ state.organisation.name }} · Hiring Portal Overview</p>
-              </div>
-              <span class="badge badge-emerald">Portal Active</span>
-            </div>
-
-            <section class="stats-grid">
-              <div class="stat-card">
-                <div class="stat-label">Team Members</div>
-                <div class="stat-value">{{ teamMembers.length }}</div>
-                <div class="stat-hint">Active &amp; invited users</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-label">Candidates</div>
-                <div class="stat-value">{{ candidateCount }}</div>
-                <div class="stat-hint">Active in pipeline</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-label">Automations</div>
-                <div class="stat-value">0</div>
-                <div class="stat-hint">Workflows configured</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-label">Your Role</div>
-                <div class="stat-value stat-text">{{ state.user.role }}</div>
-                <div class="stat-hint">{{ state.organisation.industry || 'Recruit CRM' }}</div>
-              </div>
-            </section>
-
-            <section class="panel">
-              <div class="panel-header">
-                <div>
-                  <h3>Quick Actions</h3>
-                  <p>Jump straight into your core recruiting workflows.</p>
-                </div>
-              </div>
-              <div class="quick-actions">
-                <button type="button" class="btn btn-primary" @click="openHome('candidates')">
-                  Open Candidates
-                </button>
-                <button type="button" class="btn btn-secondary" @click="openSettings('users')">
-                  Manage Users
-                </button>
-                <button type="button" class="btn btn-secondary" @click="openHome('analytics')">
-                  View Analytics
-                </button>
-              </div>
-            </section>
-          </template>
+          <OverviewDashboard
+            v-if="homeTab === 'overview'"
+            :user="state.user"
+            :organisation="state.organisation"
+            :is-admin="isAdmin"
+            @navigate-home="openHome"
+            @navigate-settings="openSettings"
+          />
 
           <!-- CANDIDATES -->
           <CandidatesWorkspace
@@ -598,6 +556,13 @@ onMounted(() => {
             :organisation-name="state.organisation.name"
             @count-updated="candidateCount = $event"
             @reset-filters="searchQuery = ''; clearFilters()"
+          />
+
+          <!-- CANDIDATE FULL DETAIL PAGE -->
+          <CandidateDetailPage
+            v-else-if="homeTab === 'candidate-detail'"
+            :stages="stages"
+            :is-admin="isAdmin"
           />
 
           <!-- AUTOMATION -->

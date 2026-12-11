@@ -27,6 +27,11 @@ const routes = [
     meta: { requiresAuth: true, view: 'home', homeTab: 'candidates' },
   },
   {
+    path: '/candidates/:id',
+    name: 'candidate-detail',
+    meta: { requiresAuth: true, view: 'home', homeTab: 'candidate-detail' },
+  },
+  {
     path: '/automation',
     name: 'automation',
     meta: { requiresAuth: true, view: 'home', homeTab: 'automation' },
