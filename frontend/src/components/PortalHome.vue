@@ -1,16 +1,18 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
 import { apiRequest } from '../services/api'
+import CandidatesWorkspace from './CandidatesWorkspace.vue'
 
+const route = useRoute()
+const router = useRouter()
 const { state, logout, updateUserState, updateOrganisationState } = useAuth()
 
-// Top-level view: 'home' | 'settings' | 'profile'
-const activeView = ref('home')
-// Home left-pane section: 'overview' | 'candidates' | 'automation' | 'analytics'
-const homeTab = ref('overview')
-// Settings left-pane section: 'users' | 'organisation'
-const settingsTab = ref('users')
+// Route-driven view and tab state
+const activeView = computed(() => route.meta.view || 'home')
+const homeTab = computed(() => route.meta.homeTab || 'overview')
+const settingsTab = computed(() => route.meta.settingsTab || 'users')
 
 // Top-pane candidate search & filter state
 const searchQuery = ref('')
@@ -37,8 +39,30 @@ function clearFilters() {
 
 // Users / Team management state
 const teamMembers = ref([])
+const candidateCount = ref(0)
 const loadingTeam = ref(false)
 const teamError = ref('')
+
+// Custom Pipeline Stages state
+const stages = ref([])
+const loadingStages = ref(false)
+const stageFeedback = ref({ type: '', text: '' })
+const showAddStage = ref(false)
+const savingStage = ref(false)
+const editingStageId = ref(null)
+const draggingStageId = ref(null)
+const dragOverStageId = ref(null)
+const newStageForm = reactive({
+  name: '',
+  color: '#6366F1',
+  isDefault: false,
+})
+const editStageForm = reactive({
+  name: '',
+  color: '#6366F1',
+  sortOrder: 0,
+  isDefault: false,
+})
 
 const isAdmin = computed(() => state.user?.role === 'ADMIN')
 const userInitials = computed(() => {
@@ -160,24 +184,166 @@ async function handleSaveProfile() {
   }
 }
 
-function openHome(tab = 'overview') {
-  activeView.value = 'home'
-  homeTab.value = tab
+async function fetchStages() {
+  loadingStages.value = true
+  try {
+    stages.value = await apiRequest('/candidate-stages')
+  } catch {
+    stages.value = []
+  } finally {
+    loadingStages.value = false
+  }
 }
 
-function openSettings() {
-  activeView.value = 'settings'
-  settingsTab.value = 'users'
+async function handleCreateStage() {
+  stageFeedback.value = { type: '', text: '' }
+  savingStage.value = true
+  try {
+    await apiRequest('/candidate-stages', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: newStageForm.name.trim(),
+        color: newStageForm.color,
+        isDefault: newStageForm.isDefault,
+      }),
+    })
+    newStageForm.name = ''
+    newStageForm.color = '#6366F1'
+    newStageForm.isDefault = false
+    showAddStage.value = false
+    await fetchStages()
+    stageFeedback.value = { type: 'success', text: 'Pipeline stage created.' }
+  } catch (err) {
+    stageFeedback.value = { type: 'error', text: err.message || 'Could not create stage.' }
+  } finally {
+    savingStage.value = false
+  }
+}
+
+function startEditStage(stage) {
+  editingStageId.value = stage.id
+  editStageForm.name = stage.name
+  editStageForm.color = stage.color || '#6366F1'
+  editStageForm.sortOrder = stage.sortOrder
+  editStageForm.isDefault = Boolean(stage.isDefault)
+  stageFeedback.value = { type: '', text: '' }
+}
+
+async function handleUpdateStage(stageId) {
+  stageFeedback.value = { type: '', text: '' }
+  savingStage.value = true
+  try {
+    await apiRequest(`/candidate-stages/${stageId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: editStageForm.name.trim(),
+        color: editStageForm.color,
+        sortOrder: editStageForm.sortOrder,
+        isDefault: editStageForm.isDefault,
+      }),
+    })
+    editingStageId.value = null
+    await fetchStages()
+    stageFeedback.value = { type: 'success', text: 'Pipeline stage updated.' }
+  } catch (err) {
+    stageFeedback.value = { type: 'error', text: err.message || 'Could not update stage.' }
+  } finally {
+    savingStage.value = false
+  }
+}
+
+async function handleDeleteStage(stage) {
+  if (!confirm(`Delete stage "${stage.name}"? Candidates in this stage will move to the default stage.`)) return
+  stageFeedback.value = { type: '', text: '' }
+  try {
+    await apiRequest(`/candidate-stages/${stage.id}`, { method: 'DELETE' })
+    await fetchStages()
+    stageFeedback.value = { type: 'success', text: `Stage "${stage.name}" deleted.` }
+  } catch (err) {
+    stageFeedback.value = { type: 'error', text: err.message || 'Could not delete stage.' }
+  }
+}
+
+function onStageDragStart(stage, event) {
+  if (!isAdmin.value || editingStageId.value === stage.id) return
+  draggingStageId.value = stage.id
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', String(stage.id))
+}
+
+function onStageDragOver(stageId) {
+  if (draggingStageId.value && draggingStageId.value !== stageId) {
+    dragOverStageId.value = stageId
+  }
+}
+
+function onStageDragEnd() {
+  draggingStageId.value = null
+  dragOverStageId.value = null
+}
+
+async function onStageDrop(targetStageId) {
+  const sourceId = draggingStageId.value
+  draggingStageId.value = null
+  dragOverStageId.value = null
+  if (!sourceId || sourceId === targetStageId) return
+
+  const previous = [...stages.value]
+  const fromIndex = stages.value.findIndex((s) => s.id === sourceId)
+  const toIndex = stages.value.findIndex((s) => s.id === targetStageId)
+  if (fromIndex === -1 || toIndex === -1) return
+
+  const reordered = [...stages.value]
+  const [moved] = reordered.splice(fromIndex, 1)
+  reordered.splice(toIndex, 0, moved)
+
+  stages.value = reordered.map((st, idx) => ({ ...st, sortOrder: idx }))
+  stageFeedback.value = { type: '', text: '' }
+
+  try {
+    await Promise.all(
+      stages.value.map((st) =>
+        apiRequest(`/candidate-stages/${st.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: st.name,
+            color: st.color,
+            sortOrder: st.sortOrder,
+            isDefault: st.isDefault,
+          }),
+        })
+      )
+    )
+    stageFeedback.value = { type: 'success', text: 'Stage order updated.' }
+  } catch (err) {
+    stages.value = previous
+    stageFeedback.value = { type: 'error', text: err.message || 'Failed to save stage order.' }
+  }
+}
+
+function openHome(tab = 'overview') {
+  router.push({ name: tab })
+}
+
+function openSettings(tab = 'users') {
   showFilters.value = false
-  fetchTeam()
+  const routeName =
+    tab === 'organisation'
+      ? 'settings-organisation'
+      : tab === 'stages'
+        ? 'settings-stages'
+        : 'settings-users'
+  router.push({ name: routeName })
+  if (tab === 'users') fetchTeam()
+  if (tab === 'stages') fetchStages()
 }
 
 function openProfile() {
-  activeView.value = 'profile'
   showFilters.value = false
   profileForm.firstName = state.user?.firstName || ''
   profileForm.lastName = state.user?.lastName || ''
   profileFeedback.value = { type: '', text: '' }
+  router.push({ name: 'profile' })
 }
 
 function getInitials(firstName, lastName) {
@@ -186,6 +352,7 @@ function getInitials(firstName, lastName) {
 
 onMounted(() => {
   fetchTeam()
+  fetchStages()
 })
 </script>
 
@@ -254,14 +421,12 @@ onMounted(() => {
                 <input v-model="filters.minExperience" class="input" type="number" min="0" placeholder="0" />
               </div>
               <div class="field">
-                <label>Status</label>
+                <label>Stage</label>
                 <select v-model="filters.status" class="select">
-                  <option value="">Any status</option>
-                  <option value="NEW">New</option>
-                  <option value="SCREENING">Screening</option>
-                  <option value="INTERVIEW">Interview</option>
-                  <option value="OFFER">Offer</option>
-                  <option value="HIRED">Hired</option>
+                  <option value="">Any stage</option>
+                  <option v-for="st in stages" :key="st.stageKey" :value="st.stageKey">
+                    {{ st.name }}
+                  </option>
                 </select>
               </div>
             </div>
@@ -281,13 +446,13 @@ onMounted(() => {
           class="top-icon-btn"
           :class="{ active: activeView === 'settings' }"
           title="Settings"
+          aria-label="Settings"
           @click="openSettings"
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
-          <span>Settings</span>
         </button>
 
         <button
@@ -295,10 +460,10 @@ onMounted(() => {
           class="profile-btn"
           :class="{ active: activeView === 'profile' }"
           title="My Profile"
+          aria-label="My Profile"
           @click="openProfile"
         >
           <span class="avatar avatar-sm">{{ userInitials }}</span>
-          <span class="profile-btn-name">{{ state.user.firstName }}</span>
         </button>
       </div>
     </header>
@@ -314,7 +479,7 @@ onMounted(() => {
               type="button"
               class="settings-nav-item"
               :class="{ active: homeTab === 'overview' }"
-              @click="homeTab = 'overview'"
+              @click="openHome('overview')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -329,7 +494,7 @@ onMounted(() => {
               type="button"
               class="settings-nav-item"
               :class="{ active: homeTab === 'candidates' }"
-              @click="homeTab = 'candidates'"
+              @click="openHome('candidates')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -344,7 +509,7 @@ onMounted(() => {
               type="button"
               class="settings-nav-item"
               :class="{ active: homeTab === 'automation' }"
-              @click="homeTab = 'automation'"
+              @click="openHome('automation')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
@@ -356,7 +521,7 @@ onMounted(() => {
               type="button"
               class="settings-nav-item"
               :class="{ active: homeTab === 'analytics' }"
-              @click="homeTab = 'analytics'"
+              @click="openHome('analytics')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="20" x2="18" y2="10" />
@@ -368,7 +533,7 @@ onMounted(() => {
           </nav>
         </aside>
 
-        <main class="settings-content">
+        <main class="settings-content" :class="{ 'full-width': homeTab === 'candidates' }">
           <!-- OVERVIEW -->
           <template v-if="homeTab === 'overview'">
             <div class="canvas-header">
@@ -387,8 +552,8 @@ onMounted(() => {
               </div>
               <div class="stat-card">
                 <div class="stat-label">Candidates</div>
-                <div class="stat-value">0</div>
-                <div class="stat-hint">Ready to add records</div>
+                <div class="stat-value">{{ candidateCount }}</div>
+                <div class="stat-hint">Active in pipeline</div>
               </div>
               <div class="stat-card">
                 <div class="stat-label">Automations</div>
@@ -410,13 +575,13 @@ onMounted(() => {
                 </div>
               </div>
               <div class="quick-actions">
-                <button type="button" class="btn btn-primary" @click="homeTab = 'candidates'">
+                <button type="button" class="btn btn-primary" @click="openHome('candidates')">
                   Open Candidates
                 </button>
-                <button type="button" class="btn btn-secondary" @click="openSettings">
+                <button type="button" class="btn btn-secondary" @click="openSettings('users')">
                   Manage Users
                 </button>
-                <button type="button" class="btn btn-secondary" @click="homeTab = 'analytics'">
+                <button type="button" class="btn btn-secondary" @click="openHome('analytics')">
                   View Analytics
                 </button>
               </div>
@@ -424,44 +589,16 @@ onMounted(() => {
           </template>
 
           <!-- CANDIDATES -->
-          <template v-else-if="homeTab === 'candidates'">
-            <div class="canvas-header">
-              <div>
-                <h1>Candidates</h1>
-                <p class="muted">
-                  Search and filter candidates in <strong>{{ state.organisation.name }}</strong>.
-                </p>
-              </div>
-              <span class="badge badge-brand">{{ state.user.role }}</span>
-            </div>
-
-            <div v-if="searchQuery || activeFilterCount > 0" class="active-criteria">
-              <span v-if="searchQuery" class="chip">Search: "{{ searchQuery }}"</span>
-              <span v-if="filters.skills" class="chip">Skills: {{ filters.skills }}</span>
-              <span v-if="filters.minExperience !== ''" class="chip">Min Exp: {{ filters.minExperience }} yrs</span>
-              <span v-if="filters.status" class="chip">Status: {{ filters.status }}</span>
-              <button type="button" class="text-btn" @click="searchQuery = ''; clearFilters()">Reset</button>
-            </div>
-
-            <section class="panel empty-module">
-              <svg viewBox="0 0 220 150" width="220" height="150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <rect x="20" y="20" width="180" height="110" rx="14" fill="#EEF2FF" stroke="#C7D2FE" />
-                <circle cx="72" cy="64" r="18" fill="#4F46E5" />
-                <path d="M64 64a8 8 0 0 1 16 0" stroke="#FFFFFF" stroke-width="2" />
-                <circle cx="72" cy="59" r="4" fill="#FFFFFF" />
-                <rect x="104" y="52" width="76" height="9" rx="4.5" fill="#4F46E5" />
-                <rect x="104" y="69" width="54" height="7" rx="3.5" fill="#94A3B8" />
-                <rect x="44" y="96" width="44" height="16" rx="8" fill="#FFFFFF" stroke="#C7D2FE" />
-                <rect x="96" y="96" width="44" height="16" rx="8" fill="#FFFFFF" stroke="#C7D2FE" />
-                <rect x="148" y="96" width="32" height="16" rx="8" fill="#10B981" />
-              </svg>
-              <h3>Candidates Module Ready Next</h3>
-              <p>
-                The top search and filter bar is wired and ready. Next, we'll build candidate CRUD,
-                search, and multi-criteria filtering right here.
-              </p>
-            </section>
-          </template>
+          <CandidatesWorkspace
+            v-else-if="homeTab === 'candidates'"
+            :search-query="searchQuery"
+            :filters="filters"
+            :stages="stages"
+            :is-admin="isAdmin"
+            :organisation-name="state.organisation.name"
+            @count-updated="candidateCount = $event"
+            @reset-filters="searchQuery = ''; clearFilters()"
+          />
 
           <!-- AUTOMATION -->
           <template v-else-if="homeTab === 'automation'">
@@ -530,7 +667,7 @@ onMounted(() => {
               type="button"
               class="settings-nav-item"
               :class="{ active: settingsTab === 'users' }"
-              @click="settingsTab = 'users'"
+              @click="openSettings('users')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -546,7 +683,7 @@ onMounted(() => {
               type="button"
               class="settings-nav-item"
               :class="{ active: settingsTab === 'organisation' }"
-              @click="settingsTab = 'organisation'"
+              @click="openSettings('organisation')"
             >
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M3 21h18" />
@@ -554,6 +691,21 @@ onMounted(() => {
                 <path d="M19 21V11l-6-4" />
               </svg>
               <span>Organisation</span>
+            </button>
+
+            <button
+              type="button"
+              class="settings-nav-item"
+              :class="{ active: settingsTab === 'stages' }"
+              @click="openSettings('stages')"
+            >
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="5" height="18" rx="1" />
+                <rect x="10" y="3" width="5" height="12" rx="1" />
+                <rect x="17" y="3" width="4" height="15" rx="1" />
+              </svg>
+              <span>Pipeline Stages</span>
+              <span class="nav-count">{{ stages.length }}</span>
             </button>
           </nav>
         </aside>
@@ -652,6 +804,133 @@ onMounted(() => {
                           {{ member.passwordSet ? 'Active' : 'Invited' }}
                         </span>
                       </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </template>
+
+          <!-- PIPELINE STAGES SETTINGS -->
+          <template v-else-if="settingsTab === 'stages'">
+            <div
+              v-if="stageFeedback.text"
+              class="alert"
+              :class="stageFeedback.type === 'success' ? 'alert-success' : 'alert-error'"
+            >
+              {{ stageFeedback.text }}
+            </div>
+
+            <section class="panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Candidate Pipeline Stages</h3>
+                  <p>
+                    Customize the hiring stages shown in List &amp; Kanban views. New candidates are
+                    assigned to the default stage automatically.
+                  </p>
+                </div>
+                <button
+                  v-if="isAdmin"
+                  class="btn btn-primary"
+                  @click="showAddStage = !showAddStage"
+                >
+                  {{ showAddStage ? 'Cancel' : '+ Add Stage' }}
+                </button>
+              </div>
+
+              <form v-if="showAddStage && isAdmin" class="add-member-box" @submit.prevent="handleCreateStage">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label>Stage Name <span class="req">*</span></label>
+                    <input v-model="newStageForm.name" class="input" type="text" required placeholder="e.g. Technical Round" />
+                  </div>
+                  <div class="field">
+                    <label>Color</label>
+                    <input v-model="newStageForm.color" class="input" type="color" style="height: 42px; padding: 0.25rem" />
+                  </div>
+                </div>
+                <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.86rem; font-weight: 500">
+                  <input v-model="newStageForm.isDefault" type="checkbox" />
+                  Set as default stage for new candidates
+                </label>
+                <div>
+                  <button type="submit" class="btn btn-primary" :disabled="savingStage">
+                    {{ savingStage ? 'Creating...' : 'Create Stage' }}
+                  </button>
+                </div>
+              </form>
+
+              <div v-if="loadingStages" class="empty-note">Loading pipeline stages...</div>
+              <div v-else class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th v-if="isAdmin" style="width: 36px" />
+                      <th>Stage</th>
+                      <th>Key</th>
+                      <th>Default</th>
+                      <th v-if="isAdmin" style="text-align: right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="st in stages"
+                      :key="st.id"
+                      :draggable="isAdmin && editingStageId !== st.id"
+                      class="stage-row"
+                      :class="{
+                        'stage-dragging': draggingStageId === st.id,
+                        'stage-drag-over': dragOverStageId === st.id,
+                      }"
+                      @dragstart="onStageDragStart(st, $event)"
+                      @dragover.prevent="onStageDragOver(st.id)"
+                      @drop.prevent="onStageDrop(st.id)"
+                      @dragend="onStageDragEnd"
+                    >
+                      <template v-if="editingStageId === st.id">
+                        <td v-if="isAdmin" />
+                        <td>
+                          <div style="display: flex; align-items: center; gap: 0.5rem">
+                            <input v-model="editStageForm.color" type="color" style="width: 34px; height: 34px; border: none; background: transparent" />
+                            <input v-model="editStageForm.name" class="input" type="text" required />
+                          </div>
+                        </td>
+                        <td class="muted">{{ st.stageKey }}</td>
+                        <td>
+                          <input v-model="editStageForm.isDefault" type="checkbox" />
+                        </td>
+                        <td style="text-align: right; white-space: nowrap">
+                          <button type="button" class="text-btn" :disabled="savingStage" @click="handleUpdateStage(st.id)">Save</button>
+                          <button type="button" class="text-btn" style="color: var(--slate-500); margin-left: 0.5rem" @click="editingStageId = null">Cancel</button>
+                        </td>
+                      </template>
+                      <template v-else>
+                        <td v-if="isAdmin" class="drag-handle" title="Drag to reorder">⋮⋮</td>
+                        <td>
+                          <div style="display: flex; align-items: center; gap: 0.6rem">
+                            <span style="width: 10px; height: 10px; border-radius: 999px; display: inline-block" :style="{ backgroundColor: st.color }" />
+                            <span class="member-name">{{ st.name }}</span>
+                          </div>
+                        </td>
+                        <td class="muted">{{ st.stageKey }}</td>
+                        <td>
+                          <span v-if="st.isDefault" class="badge badge-emerald">Default</span>
+                          <span v-else class="muted">—</span>
+                        </td>
+                        <td v-if="isAdmin" style="text-align: right; white-space: nowrap">
+                          <button type="button" class="text-btn" @click="startEditStage(st)">Edit</button>
+                          <button
+                            v-if="stages.length > 1"
+                            type="button"
+                            class="text-btn"
+                            style="color: var(--rose-600); margin-left: 0.65rem"
+                            @click="handleDeleteStage(st)"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </template>
                     </tr>
                   </tbody>
                 </table>
@@ -1003,15 +1282,14 @@ onMounted(() => {
 .profile-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.42rem 0.75rem;
-  border-radius: 8px;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--slate-200);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -1174,6 +1452,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
+}
+
+.settings-content.full-width {
+  max-width: none;
+  padding: 1.5rem 1.75rem;
 }
 
 .stats-grid {
@@ -1296,6 +1580,31 @@ onMounted(() => {
   padding: 0.9rem 0.75rem;
   border-bottom: 1px solid var(--slate-100);
   font-size: 0.9rem;
+}
+
+.stage-row[draggable='true'] {
+  cursor: grab;
+}
+
+.stage-row[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.stage-dragging {
+  opacity: 0.45;
+}
+
+.stage-drag-over td {
+  border-top: 2px solid var(--brand-600);
+  background: var(--brand-50);
+}
+
+.drag-handle {
+  color: var(--slate-400);
+  font-weight: 700;
+  letter-spacing: -1px;
+  user-select: none;
+  text-align: center;
 }
 
 .member-cell {

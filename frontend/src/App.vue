@@ -1,13 +1,25 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
 import AuthIllustration from './components/AuthIllustration.vue'
 import LoginForm from './components/LoginForm.vue'
 import SignupForm from './components/SignupForm.vue'
 import PortalHome from './components/PortalHome.vue'
 
+const route = useRoute()
+const router = useRouter()
 const { isAuthenticated } = useAuth()
-const mode = ref('signup')
+
+const mode = computed(() => (route.name === 'signup' ? 'signup' : 'login'))
+
+watch(isAuthenticated, (authed) => {
+  if (authed && route.meta.guestOnly) {
+    router.replace({ name: 'overview' })
+  } else if (!authed && route.meta.requiresAuth) {
+    router.replace({ name: 'login' })
+  }
+})
 </script>
 
 <template>
@@ -63,7 +75,7 @@ const mode = ref('signup')
             type="button"
             class="mode-tab"
             :class="{ active: mode === 'signup' }"
-            @click="mode = 'signup'"
+            @click="router.push({ name: 'signup' })"
           >
             Create Organisation
           </button>
@@ -71,14 +83,14 @@ const mode = ref('signup')
             type="button"
             class="mode-tab"
             :class="{ active: mode === 'login' }"
-            @click="mode = 'login'"
+            @click="router.push({ name: 'login' })"
           >
             Sign In
           </button>
         </div>
 
-        <SignupForm v-if="mode === 'signup'" @switch-to-login="mode = 'login'" />
-        <LoginForm v-else @switch-to-signup="mode = 'signup'" />
+        <SignupForm v-if="mode === 'signup'" @switch-to-login="router.push({ name: 'login' })" />
+        <LoginForm v-else @switch-to-signup="router.push({ name: 'signup' })" />
       </div>
     </section>
   </div>
