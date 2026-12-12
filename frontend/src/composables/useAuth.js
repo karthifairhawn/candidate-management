@@ -1,5 +1,5 @@
 import { reactive, computed } from 'vue'
-import { apiRequest, getToken, setToken } from '../services/api'
+import { apiRequest, getToken, isTokenExpired, setToken, setUnauthorizedHandler } from '../services/api'
 
 const USER_KEY = 'cm_auth_user'
 const ORG_KEY = 'cm_auth_org'
@@ -13,11 +13,29 @@ function loadJson(key) {
   }
 }
 
+function clearSession() {
+  state.token = null
+  state.user = null
+  state.organisation = null
+  setToken(null)
+  localStorage.removeItem(USER_KEY)
+  localStorage.removeItem(ORG_KEY)
+}
+
+const initialToken = getToken()
+const initialExpired = initialToken ? isTokenExpired(initialToken) : false
+
 const state = reactive({
-  token: getToken(),
-  user: loadJson(USER_KEY),
-  organisation: loadJson(ORG_KEY),
+  token: initialExpired ? null : initialToken,
+  user: initialExpired ? null : loadJson(USER_KEY),
+  organisation: initialExpired ? null : loadJson(ORG_KEY),
 })
+
+if (initialExpired) {
+  clearSession()
+}
+
+setUnauthorizedHandler(clearSession)
 
 function persistSession(authResponse) {
   state.token = authResponse.token
@@ -69,12 +87,7 @@ export function useAuth() {
   }
 
   function logout() {
-    state.token = null
-    state.user = null
-    state.organisation = null
-    setToken(null)
-    localStorage.removeItem(USER_KEY)
-    localStorage.removeItem(ORG_KEY)
+    clearSession()
   }
 
   return {

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
+import { isTokenExpired } from '../services/api'
 
 const routes = [
   {
@@ -77,7 +78,11 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  const { isAuthenticated } = useAuth()
+  const { state, isAuthenticated, logout } = useAuth()
+
+  if (state.token && isTokenExpired(state.token)) {
+    logout()
+  }
 
   if (to.meta.requiresAuth && !isAuthenticated.value) {
     return { name: 'login' }
