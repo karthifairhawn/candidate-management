@@ -19,7 +19,7 @@ Initially I've set the AI context to work on guardrails which are
 - Following the architecture plan that I gave to it.
 	- Which are basically 3 layered archietcture
 	- Loose coupling services from controllers so I can mock it for testing
-	- Following API spec along with versioning
+	- (More info available, in tech doc about arch setup)
 - I've choose the tech stack and build the hello world with AI on tech stack with AI.
 - Once hello world is done, I iteratively gone through the below processes to complete each feature of the application. 
 ###  Workflow
