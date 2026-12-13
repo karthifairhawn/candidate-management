@@ -8,13 +8,13 @@ The app has two folders for backend and frontend that run separately:
 The browser talks to the backend directly at `http://localhost:8080/api/v1`. 
 - Well, I have configured the server side to not throw cors.
 	-  CORS on the backend only allows `http://localhost:*` and `http://127.0.0.1:*`.
-- I hope port 8080 (backend) and 5173(frontend) is free on your machine, If not we have to change that port accordingly.
+- I hope port 8080 (backend) and 5173(frontend) is free on your machine, If not we have to change that port accordingly on the project.
 
 ⚠️ MYSQL creds are need to be configured at `application.yml.
 - The default value  is coded as username: `root` and no password
 - No database creation required, I configured the server to autocreate  db.
 - Also the tables are configured to auto create with spring jpa.
-- Attachments are stored on disk under `backend/uploads/candidates/`, not in MySQL. 
+- Attachments are stored on disk under `backend/uploads/candidates/`. 
 
 ## What to have installed
 
@@ -36,11 +36,11 @@ From the project root:
 cd backend
 ./mvnw spring-boot:run
 
-Also you can start the backend by running main function under file CandidateApplication.java
+or you can start the backend by running main function under file CandidateApplication.java in ide.
 
 ```
 
-Wait until the log shows the app is up, typically `Tomcat started on port 8080`.
+Wait until the log shows the app is up.
 
 ## 3. Start the frontend
 
@@ -56,7 +56,8 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-The frontend calls `http://localhost:8080/api/v1` unless `VITE_API_BASE_URL` is set. CORS on the backend allows `http://localhost:*` and `http://127.0.0.1:*`.
+The frontend calls `http://localhost:8080/api/v1` unless `VITE_API_BASE_URL` is set. 
+- CORS on the backend allows `http://localhost:*` and `http://127.0.0.1:*`.
 
 ## First login
 

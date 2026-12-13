@@ -593,7 +593,7 @@
   "decompressForMDView": false,
   "defaultMode": "normal",
   "defaultPenMode": "never",
-  "desktopUIMode": "tray",
+  "desktopUIMode": "full",
   "disableContextMenu": false,
   "disableDoubleClickTextEditing": false,
   "displayExportedImageIfAvailable": false,
