@@ -1,4 +1,4 @@
-AI was used as a development partner throughout this project, from early research and PRDs to implementation and testing, while all core technical and architectural decisions remained under my guidence.
+**Overview:** AI was used as a development partner throughout this project, from early research and PRDs to implementation and testing, while all core technical and architectural decisions remained under my guidance.
 
 ## Tools & Models Used
 
@@ -7,11 +7,11 @@ AI was used as a development partner throughout this project, from early researc
 | **Research & PRDs** | Claude (Sonnet 5.5)             | Initial research on application scope, feature breakdown, and drafting the PRD.                       |
 | **Development**     | Cursor Code (Auto Balance Mode) | Iterative coding, refactoring, debugging, and writing unit tests.                                     |
 | Obsidian            | For documentation.              | Mostly I've written the doc, used AI in certain areas to improve writing as well as for drafting.     |
-| Excalidraw          | Design Illustrations            | The attached design pictures in any doc is completely made by me in excalidraw, without any AI usage. |
+| Excalidraw          | Design Documents                | The attached design pictures in any doc is completely made by me in excalidraw, without any AI usage. |
 
 ## Development 
 
-Once I got some basic Idea on what POC and its features that I'm going to build (I used claude here), I moved to Cursor code with a empty project.
+Once I got some basic Idea on what POC and its features that I'm going to build (I used claude for research), I moved to Cursor code with a empty project.
 
 Initially I've set the AI context to work on tech stack and guardrails which are
 - [[1. Tech Stack Decisions Doc]] this document covers tech stack decisions.
@@ -19,7 +19,8 @@ Initially I've set the AI context to work on tech stack and guardrails which are
 	- Which are basically 3 layered architecture.
 	- Loose coupling services from controllers so I can mock it for testing.
 	- (More info available, in tech doc about arch setup)
-- Once hello world setup is done, I iteratively gone through the below processes to complete each feature of the application.   
+- Once hello world setup is done, I iteratively gone through the below processes to complete each feature of the application.  
+- I do have experience in working with setting skills and guardrails for MCP's but as this is small POC I used context window for guardrails.
 ###  Feature Development Workflow
 1. **Prompt**: Define the specific requirement or problem. I used chatgpt and claude here for domain data modelling.
 2. **Plan**: Generate an implementation pla.

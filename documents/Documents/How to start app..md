@@ -14,7 +14,7 @@ The browser talks to the backend directly at `http://localhost:8080/api/v1`.
 - The default value  is coded as username: `root` and no password
 - No database creation required, I configured the server to autocreate  db.
 - Also the tables are configured to auto create with spring jpa.
-- Attachments are stored on disk under `backend/uploads/candidates/`. 
+- Attachments are stored on disk under `backend/uploads/candidates/` no specific configuration are required regarding that.
 
 ## What to have installed
 

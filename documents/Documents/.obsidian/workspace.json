@@ -4,17 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "7cc55180536a15b7",
+        "id": "125ff0bd4a0b337a",
         "type": "tabs",
         "children": [
           {
-            "id": "030ec23a8d9056f9",
+            "id": "4042e73f3b90e353",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "PRD/4. Candidate Stages.md",
+                "mode": "source",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "4. Candidate Stages"
             }
           }
         ]
@@ -185,32 +189,33 @@
       "obsidian-excalidraw-plugin:New drawing": false
     }
   },
-  "active": "030ec23a8d9056f9",
+  "active": "0e743111269ab109",
   "lastOpenFiles": [
-    "Technical Documents/Database ERD.png",
-    "Technical Documents/Database ERD with Data Types.png",
-    "Technical Documents/Database ERD.jpg",
-    "Technical Documents/database-erd-with-types.jpg",
-    "Technical Documents/database-erd.jpg",
-    "PRD/4. Candidate Stages.md",
+    "App Screenshots/Canidate Listing.png",
+    "App Screenshots/Overview.png",
+    "App Screenshots/Screenshot_20261214_113408.png",
+    "App Screenshots/Candidate Stage Configuration.png",
+    "App Screenshots/Organisation Info.png",
+    "App Screenshots/My Profile Page.png",
+    "App Screenshots/User Add and Listing.png",
+    "App Screenshots",
     "PRD/3. Candidate.md",
     "PRD/2. Organisation and User.md",
     "PRD/1. Application Overview.md",
-    "document assets/Arch Raw Excalidraw .excalidraw.md",
-    "Technical Documents/2. Code Design Doc.md",
+    "Technical Documents/Database ERD.png",
     "Technical Documents/Layered Arch.png",
-    "document assets/Layered Arch.excalidraw.md",
-    "document assets/Untitled.md",
+    "Technical Documents/Architecture Overview.png",
+    "Technical Documents/2. Code Design Doc.md",
     "Technical Documents/1. Tech Stack Decisions Doc.md",
     "How to start app..md",
     "AI usage.md",
+    "Technical Documents/Database ERD with Data Types.png",
+    "PRD/4. Candidate Stages.md",
+    "document assets/Arch Raw Excalidraw .excalidraw.md",
+    "document assets/Layered Arch.excalidraw.md",
+    "document assets/Untitled.md",
     "document assets/Drawing 2026-12-12 20.57.49.excalidraw.md",
-    "Technical Documents/Architecture Overview.png",
-    "document assets/Pasted image 20261212205457 5.png",
-    "document assets/Pasted image 20261212205456.png",
     "document assets",
-    "document assets/Pasted image 20261212205457 4.png",
-    "document assets/Pasted image 20261212205457 3.png",
     "Technical Documents/Top level arch.excalidraw.md",
     "Technical Documents/Untitled.md",
     "Technical Documents/3. Junit and Mock Explained.md",
@@ -223,7 +228,6 @@
     "Technical Documents/Understanding the Architecture",
     "Technical Documents",
     "Technical Documents",
-    "PRD",
     "Welcome.md"
   ]
 }
